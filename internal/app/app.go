@@ -15,6 +15,7 @@ import (
 type Application struct {
 	Logger      *log.Logger
 	PostHandler *api.PostHandler
+	UserHandler *api.UserHandler
 	DB          *sql.DB
 }
 
@@ -32,11 +33,15 @@ func NewApplication() (*Application, error) {
 	}
 
 	postStore := store.NewPostgresPostStore(postgresDB)
+	userStore := store.NewPostgresUserStore(postgresDB)
+
 	postHandler := api.NewPostHandler(postStore, logger)
+	userHandler := api.NewUserHandler(userStore, logger)
 
 	app := &Application{
 		Logger:      logger,
 		PostHandler: postHandler,
+		UserHandler: userHandler,
 		DB:          postgresDB,
 	}
 
