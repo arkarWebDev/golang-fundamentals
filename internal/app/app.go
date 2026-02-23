@@ -8,6 +8,7 @@ import (
 	"os"
 
 	"github.com/arkarwebdev/go-fundamentals/internal/api"
+	"github.com/arkarwebdev/go-fundamentals/internal/middleware"
 	"github.com/arkarwebdev/go-fundamentals/internal/store"
 	"github.com/arkarwebdev/go-fundamentals/migrations"
 )
@@ -17,6 +18,7 @@ type Application struct {
 	PostHandler  *api.PostHandler
 	UserHandler  *api.UserHandler
 	TokenHandler *api.TokenHandler
+	Middleware   middleware.UserMiddleware
 	DB           *sql.DB
 }
 
@@ -41,11 +43,14 @@ func NewApplication() (*Application, error) {
 	userHandler := api.NewUserHandler(userStore, logger)
 	tokenHandler := api.NewTokenHandler(tokenStore, userStore, logger)
 
+	middlewareHandler := middleware.UserMiddleware{UserStore: userStore}
+
 	app := &Application{
 		Logger:       logger,
 		PostHandler:  postHandler,
 		UserHandler:  userHandler,
 		TokenHandler: tokenHandler,
+		Middleware:   middlewareHandler,
 		DB:           postgresDB,
 	}
 

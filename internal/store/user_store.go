@@ -1,6 +1,7 @@
 package store
 
 import (
+	"crypto/sha256"
 	"database/sql"
 	"errors"
 	"time"
@@ -47,6 +48,12 @@ type User struct {
 	CreatedAt    time.Time `json:"created_at"`
 }
 
+var GuestUser = &User{}
+
+func (u *User) IsGuestUser() bool {
+	return u == GuestUser
+}
+
 type PostgresUserStore struct {
 	db *sql.DB
 }
@@ -61,6 +68,7 @@ type UserStore interface {
 	CreateUser(*User) error
 	GetUserByUsername(username string) (*User, error)
 	UpdateUser(*User) error
+	GetUserToken(scope, plainToken string) (*User, error)
 }
 
 func (s *PostgresUserStore) CreateUser(user *User) error {
@@ -123,4 +131,32 @@ func (s PostgresUserStore) UpdateUser(user *User) error {
 	}
 
 	return nil
+}
+
+func (s PostgresUserStore) GetUserToken(scope, plainToken string) (*User, error) {
+	hashToken := sha256.Sum256([]byte(plainToken))
+
+	query := `SELECT u.id, u.username, u.email, u.created_at, u.password_hash FROM users u INNER JOIN tokens t ON t.user_id = u.id WHERE t.hash = $1 AND t.scope = $2 AND t.expiry > $3`
+
+	user := &User{
+		PasswordHash: password{},
+	}
+
+	err := s.db.QueryRow(query, hashToken[:], scope, time.Now()).Scan(
+		&user.ID,
+		&user.Email,
+		&user.Username,
+		&user.CreatedAt,
+		&user.PasswordHash.hash,
+	)
+
+	if err == sql.ErrNoRows {
+		return nil, nil
+	}
+
+	if err != nil {
+		return nil, err
+	}
+
+	return user, nil
 }

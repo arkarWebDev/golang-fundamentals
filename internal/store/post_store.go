@@ -9,6 +9,7 @@ type Post struct {
 	ID         int64     `json:"id"`
 	Title      string    `json:"title"`
 	Content    string    `json:"content"`
+	UserID     int       `json:"user_id"`
 	Created_at time.Time `json:"created_at"`
 }
 
@@ -18,6 +19,7 @@ type PostStore interface {
 	GetPostById(id int64) (*Post, error)
 	UpdatePost(*Post) (*Post, error)
 	DeletePost(id int64) error
+	GetPostOwner(id int64) (int, error)
 }
 
 type PostgresPostStore struct {
@@ -36,9 +38,9 @@ func (pg *PostgresPostStore) CreatePost(post *Post) (*Post, error) {
 
 	defer tx.Rollback()
 
-	query := `INSERT INTO posts (title,content) VALUES ($1,$2) RETURNING id`
+	query := `INSERT INTO posts (title,content,user_id) VALUES ($1,$2,$3) RETURNING id`
 
-	err = tx.QueryRow(query, post.Title, post.Content).Scan(&post.ID)
+	err = tx.QueryRow(query, post.Title, post.Content, post.UserID).Scan(&post.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -52,7 +54,7 @@ func (pg *PostgresPostStore) CreatePost(post *Post) (*Post, error) {
 }
 
 func (pg *PostgresPostStore) GetPosts() ([]Post, error) {
-	query := `SELECT id, title, content, created_at FROM posts ORDER BY created_at DESC`
+	query := `SELECT id, title, content, user_id, created_at FROM posts ORDER BY created_at DESC`
 
 	rows, err := pg.db.Query(query)
 	if err != nil {
@@ -68,6 +70,7 @@ func (pg *PostgresPostStore) GetPosts() ([]Post, error) {
 			&post.ID,
 			&post.Title,
 			&post.Content,
+			&post.UserID,
 			&post.Created_at,
 		)
 		if err != nil {
@@ -155,4 +158,17 @@ func (pg *PostgresPostStore) DeletePost(id int64) error {
 	}
 
 	return tx.Commit()
+}
+
+func (pg *PostgresPostStore) GetPostOwner(postID int64) (int, error) {
+	var userID int
+
+	query := `SELECT user_id FROM posts WHERE id = $1`
+
+	err := pg.db.QueryRow(query, postID).Scan(&userID)
+	if err != nil {
+		return 0, err
+	}
+
+	return userID, nil
 }

@@ -1,10 +1,13 @@
 package api
 
 import (
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"log"
 	"net/http"
 
+	"github.com/arkarwebdev/go-fundamentals/internal/middleware"
 	"github.com/arkarwebdev/go-fundamentals/internal/store"
 	"github.com/arkarwebdev/go-fundamentals/internal/utils"
 )
@@ -29,6 +32,14 @@ func (ph *PostHandler) HandleCreatePost(w http.ResponseWriter, r *http.Request) 
 		http.Error(w, "Invaild request data", http.StatusBadRequest)
 		return
 	}
+
+	currentUser := middleware.GetUser(r)
+	if currentUser == nil || currentUser == store.GuestUser {
+		utils.WriteJSON(w, http.StatusBadRequest, utils.Payload{"error": "you must login to do this action"})
+		return
+	}
+
+	post.UserID = currentUser.ID
 
 	createdPost, err := ph.postStore.CreatePost(&post)
 	if err != nil {
@@ -90,6 +101,27 @@ func (ph *PostHandler) HandleUpdatePost(w http.ResponseWriter, r *http.Request) 
 
 	post.ID = postId
 
+	currentUser := middleware.GetUser(r)
+	if currentUser == nil || currentUser == store.GuestUser {
+		utils.WriteJSON(w, http.StatusBadRequest, utils.Payload{"error": "you must login to do this action"})
+		return
+	}
+
+	postOwnerID, err := ph.postStore.GetPostOwner(postId)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			utils.WriteJSON(w, http.StatusNotFound, utils.Payload{"error": "post not exist"})
+			return
+		}
+		utils.WriteJSON(w, http.StatusInternalServerError, utils.Payload{"error": "internal server error"})
+		return
+	}
+
+	if postOwnerID != currentUser.ID {
+		utils.WriteJSON(w, http.StatusForbidden, utils.Payload{"error": "you are not the owner"})
+		return
+	}
+
 	updatedPost, err := ph.postStore.UpdatePost(&post)
 	if err != nil {
 		ph.logger.Printf("ERROR: handle update post: %v", err)
@@ -109,6 +141,27 @@ func (ph *PostHandler) HandleDeletePost(w http.ResponseWriter, r *http.Request) 
 	postId, err := utils.ReadIDFromParams(r)
 	if err != nil {
 		http.NotFound(w, r)
+		return
+	}
+
+	currentUser := middleware.GetUser(r)
+	if currentUser == nil || currentUser == store.GuestUser {
+		utils.WriteJSON(w, http.StatusBadRequest, utils.Payload{"error": "you must login to do this action"})
+		return
+	}
+
+	postOwnerID, err := ph.postStore.GetPostOwner(postId)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			utils.WriteJSON(w, http.StatusNotFound, utils.Payload{"error": "post not exist"})
+			return
+		}
+		utils.WriteJSON(w, http.StatusInternalServerError, utils.Payload{"error": "internal server error"})
+		return
+	}
+
+	if postOwnerID != currentUser.ID {
+		utils.WriteJSON(w, http.StatusForbidden, utils.Payload{"error": "you are not the owner"})
 		return
 	}
 
