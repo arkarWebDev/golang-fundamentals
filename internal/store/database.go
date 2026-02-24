@@ -4,14 +4,20 @@ import (
 	"database/sql"
 	"fmt"
 	"io/fs"
+	"os"
 
 	_ "github.com/jackc/pgx/v4/stdlib"
 	"github.com/pressly/goose/v3"
 )
 
 func Open() (*sql.DB, error) {
-	connectionString := "host=localhost user=user password=pass dbname=postgres port=5432 sslmode=disable"
+	// connectionString := "host=localhost user=user password=pass dbname=postgres port=5432 sslmode=disable"
 	// postgres://user:pass@localhost:5432/postgres?sslmode=disable
+	connectionString := os.Getenv("DATABASE_URL")
+
+	if connectionString == "" {
+		return nil, fmt.Errorf("DATABASE_URL environment variable is not set")
+	}
 
 	db, err := sql.Open("pgx", connectionString)
 	if err != nil {
